@@ -1,0 +1,42 @@
+[
+ {
+  "slug": "mysa", "title": "Mysa", "tagline": "A Hug in a Candle", "category": "Brand", "year": "2026",
+  "pdf": "pdfs/mysa.pdf", "tile_width": 2000, "maxw": 1400,
+  "intro": "Mysa is a candle brand designed for students and young dreamers, offering affordable luxury hand-poured candles that turn dorms into cozy havens. The board covers strategy, mood board, brand guidelines and packaging."
+ },
+ {
+  "slug": "memory-as-currency", "title": "Memory as Currency", "tagline": "Wealth Measured in Life, Not Digits", "category": "DesignUp", "year": "2025",
+  "context": "DesignUp Futures Challenge 2025",
+  "pdf": "pdfs/Design up.pdf", "tile_width": 3200, "maxw": 1800,
+  "intro": "A concept that imagines a future where experiences become a new kind of currency. Using a neural interface, significant moments are minted into secure, biometric-locked assets, creating a consent-based economy."
+ },
+ {
+  "slug": "built", "title": "Built", "tagline": "A visual exploration of strength, form, and identity through movement.", "category": "Photography", "year": "2025",
+  "pdf": "pdfs/built.pdf", "tile_width": 2000, "maxw": 1400,
+  "intro": ""
+ },
+ {
+  "slug": "hydrotrack", "title": "Hydrotrack", "tagline": "Designing a Daily Water Habit", "category": "UI/UX", "year": "2025",
+  "pdf": "pdfs/Hydro track.pdf", "tile_width": 2000, "maxw": 1400,
+  "intro": "A minimal mobile experience to build a consistent hydration habit. Gentle reminders build consistency, a circular progress tracker makes hydration feel rewarding, and a one-tap “I Sipped” action reduces friction."
+ },
+ {
+  "slug": "rishilaundry", "title": "RishiLaundry", "tagline": "A Smart Laundry Kiosk & Tracking System", "category": "HCI / UI-UX", "year": "2025",
+  "pdf": "pdfs/Rishilaundry (2).pdf", "tile_width": 2000, "maxw": 1400,
+  "intro": "A smart laundry kiosk and tracking system for students at Rishihood University. A self-service kiosk with card or QR code check-in connects to a tracking interface with real-time status updates and issue reporting."
+ },
+ {
+  "slug": "navrasa", "title": "Navrasa", "tagline": "The Art of Expression in Motion", "category": "Logo design", "year": "2025",
+  "pdf": "", "maxw": 1100,
+  "images": [
+   {"src": "https://framerusercontent.com/images/EIK2henfIVXlACZ5qynwfNdQfU.png", "w": 1598, "h": 1348,
+    "alt": "Navrasa logo with the line The Art of Expression in Motion, the project context, and two T-shirt mockups"}
+  ],
+  "intro": "A logo for Navrasa, the official dance club of Rishihood University, established to give students a platform to explore emotions and creativity through the art of dance and performance."
+ },
+ {
+  "slug": "caricature-series", "title": "Caricature Series", "tagline": "5 Friends, 5 Personalities", "category": "Illustration", "year": "2026",
+  "pdf": "pdfs/caricature.pdf", "tile_width": 2000, "maxw": 1400,
+  "intro": "A series of five caricatures of friends, interpreting personality, behavior and emotion as form, rhythm, color and composition. It began as an exploration of caricature and evolved into a study of human essence, translated into visual language."
+ }
+]

@@ -92,6 +92,8 @@ def cmd_render(argv):
     force = "--force" in argv
     want = [a for a in argv if not a.startswith("--")]
     projects = [p for p in load() if p.get("pdf") and (not want or p["slug"] in want)]   # no PDF, no tiles
+    if not projects:
+        sys.exit("No project to render: %s is not a slug with a PDF in tools/projects.json" % (", ".join(want) or "(none)"))
     with ProcessPoolExecutor(max_workers=min(7, len(projects))) as ex:
         for slug, tiles, how in ex.map(_render, [(p, force) for p in projects]):
             total = sum(t["bytes"] for t in tiles)

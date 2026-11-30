@@ -38,5 +38,10 @@
   "slug": "caricature-series", "title": "Caricature Series", "tagline": "5 Friends, 5 Personalities", "category": "Illustration", "year": "2026",
   "pdf": "pdfs/caricature.pdf", "tile_width": 2000, "maxw": 1400,
   "intro": "A series of five caricatures of friends, interpreting personality, behavior and emotion as form, rhythm, color and composition. It began as an exploration of caricature and evolved into a study of human essence, translated into visual language."
+ },
+ {
+  "slug": "the-elemental-realm", "title": "The Elemental Realm", "tagline": "A world built on element, sustained by balance.", "category": "Concept art", "year": "2026",
+  "pdf": "pdfs/concept-art.pdf", "tile_width": 2000, "maxw": 1400,
+  "intro": "Concept art for a fictional ecosystem governed by four elemental forces: earth, water, air and fire. The board covers the elemental cores, the ancient structures and the floating landscapes of that world, and closes with Crop Supervisor Halo, a concept for an autonomous farming device."
  }
 ]

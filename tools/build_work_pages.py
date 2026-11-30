@@ -15,25 +15,30 @@ E = html.escape
 
 
 def size_label(n):
-    mb = n / 1e6
+    mb = round(n / 1e6, 1)
     return ("%.0f MB" % mb) if mb >= 10 else ("%.1f MB" % mb)
 
 
 def page(p, nxt, site):
     slug, title = p["slug"], p["title"]
     tagline, intro = p.get("tagline", ""), p.get("intro", "")
-    meta_bits = [p["category"]] + ([p["context"]] if p.get("context") else []) + [p["year"]]
-    desc = (tagline.rstrip(".") + ". " + intro).strip() if intro else tagline
+    # "context" (a competition, a course) already names the kind of work and the year
+    meta_bits = [p["context"]] if p.get("context") else [p["category"], p["year"]]
+    lead = tagline.strip()
+    if lead and intro and lead[-1] not in ".!?":
+        lead += "."
+    desc = " ".join(x for x in (lead, intro.strip()) if x)
     if len(desc) > 200:
         desc = desc[:197].rsplit(" ", 1)[0] + "…"
 
+    maxw = p.get("maxw", 1400)
     figs = []
     if p.get("images"):
         for i, im in enumerate(p["images"]):
             src = im["src"]
             srcset = "%s?scale-down-to=1024 1024w, %s 1598w" % (src, src) if "framerusercontent.com" in src else ""
             figs.append('<img src="%s"%s width="%d" height="%d" alt="%s"%s decoding="async">' % (
-                E(src), (' srcset="%s" sizes="(max-width: %dpx) 100vw, %dpx"' % (E(srcset), p["maxw"] + 48, p["maxw"])) if srcset else "",
+                E(src), (' srcset="%s" sizes="(max-width: %dpx) 100vw, %dpx"' % (E(srcset), maxw + 48, maxw)) if srcset else "",
                 im["w"], im["h"], E(im["alt"]), "" if i == 0 else ' loading="lazy"'))
     else:
         tiles = json.load(open(os.path.join(site, "work", slug, "tiles.json")))
@@ -105,7 +110,7 @@ def page(p, nxt, site):
         tagline='<p class="tagline">%s</p>' % E(tagline) if tagline else "",
         meta=E(" · ".join(meta_bits)),
         intro='<p class="intro">%s</p>' % E(intro) if intro else "",
-        download=download, maxw=p.get("maxw", 1400), figs="\n    ".join(figs),
+        download=download, maxw=maxw, figs="\n    ".join(figs),
         nslug=nxt["slug"], ntitle=E(nxt["title"]), email=EMAIL, gmail=GMAIL, linkedin=LINKEDIN)
 
 

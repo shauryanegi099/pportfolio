@@ -28,9 +28,12 @@ python3 tools/build_work.py pages         # rewrite every page
 1. Put the PDF in `<site>/pdfs/` (and in `portfolio-pdfs/`, which mirrors it).
 2. Add an entry to `tools/projects.json`. Take the title, tagline and intro from the board itself.
 3. Run `render` and `pages`.
-4. Add the card on the home page: in `index.html`, add a row to `CARDS` in the guardian script
-   (section 3). The six original cards come from the Framer export; a new card has to be cloned
-   the way the Caricature card is (section 4b5), with its own cover image in `<site>/images/`.
+4. Add the card on the home page, in the guardian script of `index.html`:
+   - a row in `CARDS` (section 3) with the card's `group`: `uiux`, `graphic` or `other`. That is its
+     entry in the category list under "PROJECTS" (`GROUPS`, section 4x);
+   - a row in `EXTRA` (step 4b5) with its cover image in `<site>/images/` (`<name>.webp`, 1588px
+     wide, 3:2, and `<name>-800.webp`). The six original cards come from the Framer export; every
+     later card is cloned from the last of them.
 
 ## Notes
 

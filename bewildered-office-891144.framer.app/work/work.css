@@ -14,9 +14,12 @@ a{color:inherit}
 .bar nav{display:flex;align-items:center;gap:clamp(14px,3vw,28px)}
 .bar a{text-decoration:none}
 .bar a:not(.btn):hover{text-decoration:underline;text-underline-offset:4px}
+.bar nav a:not(.btn){padding:8px 0}
 .btn{display:inline-flex;align-items:center;min-height:40px;padding:0 18px;border-radius:999px;background:var(--ink);color:#fff;font-weight:500}
 .btn:hover{background:#2a2a2a}
-@media (max-width:420px){.bar .opt{display:none}}
+.btn:focus-visible{outline-color:var(--ink)}   /* the button's own text is white; the ring must show on the white page */
+@media (max-width:480px){.bar{font-size:15px}.bar nav{gap:12px}.btn{min-height:36px;padding:0 14px}.bar .opt{display:none}}
+@media (max-width:389.98px){.bar{font-size:14px;gap:10px 12px}.bar nav{gap:10px}.btn{padding:0 12px}}
 
 /* title block */
 .head{max-width:1448px;margin:0 auto;padding:clamp(40px,8vw,120px) var(--pad) clamp(36px,5vw,72px)}
@@ -24,6 +27,7 @@ a{color:inherit}
 .crumb a{color:var(--soft);text-decoration:none}
 .crumb a::before{content:"\2190\00a0"}
 .crumb a:hover{color:var(--ink)}
+.crumb a,.dl a,.foot-links a{display:inline-block;padding:6px 0}   /* room for a thumb */
 h1{margin:0;font-size:clamp(46px,10.5vw,150px);line-height:.92;letter-spacing:-.045em;font-weight:500;text-wrap:balance;overflow-wrap:anywhere}
 .tagline{margin:clamp(14px,2vw,26px) 0 0;max-width:22em;font-size:clamp(22px,3.2vw,44px);line-height:1.05;letter-spacing:-.03em;font-weight:500;text-wrap:balance}
 .meta{margin:clamp(18px,2vw,28px) 0 0;color:var(--soft)}

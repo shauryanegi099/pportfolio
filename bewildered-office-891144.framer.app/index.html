@@ -35,6 +35,8 @@
       pending = { self: this, args: arguments };
       if (!timer) timer = setTimeout(flush, Math.max(0, GAP - (now - last)));
     };
+    var realPush = proto.pushState;
+    if (realPush) proto.pushState = function() { flush(); last = Date.now(); return realPush.apply(this, arguments); };
     // anything that reads history.state sees the latest save, written yet or not
     try {
       var desc = Object.getOwnPropertyDescriptor(proto, 'state');
@@ -66,10 +68,10 @@
     '#__framer-badge-container{display:none!important;opacity:0!important;pointer-events:none!important}' +
     '[class*="FramerBadge"]{display:none!important}' +
     '[id*="framer-badge"]{display:none!important}' +
-    '.cari-card [data-framer-name="Inner Image"]{transition:transform .45s cubic-bezier(.22,1,.36,1)}' +
-    '@media (hover:hover){.cari-card a:hover [data-framer-name="Inner Image"]{transform:scale(1.1)!important}}' +
+    '.pb-extra [data-framer-name="Inner Image"]{transition:transform .45s cubic-bezier(.22,1,.36,1)}' +
+    '@media (hover:hover){.pb-extra a:hover [data-framer-name="Inner Image"]{transform:scale(1.1)!important}}' +
     '#cv-tip{position:fixed;z-index:9999;pointer-events:none;padding:4px 9px;border-radius:999px;' +
-    'background:#fff;color:#000;font:600 11px/1 Inter,sans-serif;letter-spacing:.08em;' +
+    'background:#fff;color:#000;font:600 11px/1 Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;' +
     'opacity:0;transform:translateY(4px);transition:opacity .18s ease,transform .18s ease}' +
     '#cv-tip.on{opacity:1;transform:none}' +
     '[data-framer-name="Middle"]>div{background-color:#fff}' +   /* stacked cards: hide the titles of cards underneath */
@@ -82,15 +84,20 @@
   // One row per card. `key` is matched against the card's title (lowercase).
   // Each card opens its own page in ./work/<slug>/ (built by tools/build_work.py).
   var CARDS = [
-    { key: 'mysa',               title: 'Mysa',               category: 'Brand',        slug: 'mysa' },
-    { key: 'bodywise',           title: 'Mysa',               category: 'Brand',        slug: 'mysa' },   // the card's name before it became Mysa
-    { key: 'memory as currency', title: 'Memory as Currency', category: 'DesignUp',     slug: 'memory-as-currency' },
-    { key: 'built',              title: 'Built',              category: 'Photography',  slug: 'built' },
-    { key: 'hydrotrack',         title: 'Hydrotrack',         category: 'UI/UX',        slug: 'hydrotrack' },
-    { key: 'rishilaundry',       title: 'RishiLaundry',       category: 'HCI / UI-UX',  slug: 'rishilaundry' },
-    { key: 'navrasa',            title: 'Navrasa',            category: 'Logo design',  slug: 'navrasa' },
-    { key: 'caricature',         title: 'Caricature Series',  category: 'Illustration', slug: 'caricature-series' }
+    { key: 'mysa',               title: 'Mysa',                category: 'Brand',        group: 'graphic', slug: 'mysa',                cover: 'mysa-cover',        coverW: 1588 },
+    { key: 'bodywise',           title: 'Mysa',                category: 'Brand',        group: 'graphic', slug: 'mysa',                cover: 'mysa-cover',        coverW: 1588 },   // the card's name before it became Mysa
+    { key: 'memory as currency', title: 'Memory as Currency',  category: 'DesignUp',     group: 'other',   slug: 'memory-as-currency' },
+    { key: 'built',              title: 'Built',               category: 'Photography',  group: 'other',   slug: 'built' },
+    { key: 'hydrotrack',         title: 'Hydrotrack',          category: 'UI/UX',        group: 'uiux',    slug: 'hydrotrack' },
+    { key: 'rishilaundry',       title: 'RishiLaundry',        category: 'HCI / UI-UX',  group: 'uiux',    slug: 'rishilaundry' },
+    { key: 'navrasa',            title: 'Navrasa',             category: 'Logo design',  group: 'graphic', slug: 'navrasa',             cover: 'navrasa-cover',     coverW: 1500 },   // the whole logo; Framer's wide image got cropped
+    { key: 'caricature',         title: 'Caricature Series',   category: 'Illustration', group: 'graphic', slug: 'caricature-series',   cover: 'caricature-cover',  coverW: 1588 },
+    { key: 'elemental realm',    title: 'The Elemental Realm', category: 'Concept art',  group: 'other',   slug: 'the-elemental-realm', cover: 'concept-art-cover', coverW: 1588 }
   ];
+  // `group` is the card's entry in the list under "PROJECTS" (GROUPS, below).
+  // `cover` is a local picture in ./images/ (<name>.webp and <name>-800.webp); cards without one keep Framer's.
+  // A cover fills its card: up to 800px wide on desktop, the screen width less the margins below that.
+  var COVER_SIZES = '(min-width: 1200px) 800px, calc(100vw - 48px)';
   function cardFor(a) {
     var t = a.querySelector('[data-framer-name="Title"]');
     var text = ((t || a).textContent || '').toLowerCase();
@@ -112,17 +119,36 @@
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) window.open(url, '_blank');
     else goTo(url);
   }
-  // If Chrome still drops the navigation (see section 0), ask again until it goes through.
-  var goTimer = null;
+  // One navigation at a time: a second click while the first is on its way is ignored.
+  // If Chrome dropped the navigation (see section 0) nothing happens and no "navigate" event fires;
+  // only then ask again. A navigation that has started is left alone, however slow the connection.
+  var going = false, goTimer = null, goSeen = false;
+  function onNavigate() { goSeen = true; }
+  function goReset() {
+    going = false;
+    if (goTimer) { clearTimeout(goTimer); goTimer = null; }
+    if (window.navigation && window.navigation.removeEventListener) window.navigation.removeEventListener('navigate', onNavigate);
+  }
   function goTo(url) {
-    var tries = 0;
+    if (going) return;
+    going = true;
+    var nav = window.navigation, tries = 0;
+    if (!nav || !nav.addEventListener) { window.location.href = url; return; }   // no such throttle outside Chrome
+    nav.addEventListener('navigate', onNavigate);
     (function attempt() {
+      goSeen = false;
       window.location.href = url;
-      goTimer = ++tries < 24 ? setTimeout(attempt, 500) : null;
+      goTimer = setTimeout(function() {
+        goTimer = null;
+        if (goSeen || ++tries >= 24) return;
+        attempt();
+      }, 500);
     })();
   }
-  // leaving the page (also into the back/forward cache) ends the retries, so Back never bounces forward
-  window.addEventListener('pagehide', function() { if (goTimer) { clearTimeout(goTimer); goTimer = null; } });
+  // Leaving the page, or coming back to it from the back/forward cache, starts clean:
+  // Back never bounces forward, and the cards work again.
+  window.addEventListener('pagehide', goReset);
+  window.addEventListener('pageshow', goReset);
   document.addEventListener('click', onCardClick, true);
   document.addEventListener('auxclick', onCardClick, true);
 
@@ -147,38 +173,59 @@
     var badge = document.getElementById('__framer-badge-container');
     if (badge) badge.setAttribute('style', 'display:none!important');
 
-    // 4b2. Star (Plus) click handlers in hero
-    var LINKEDIN_URL = 'https://www.linkedin.com/in/prekshabaid001';
-    var RESUME_URL   = './pdfs/resume.pdf';
-    var starEls = document.querySelectorAll('[data-framer-name="Plus"]');
-    starEls.forEach(function(star, idx) {
+    // 4b2. Hero stars: each one is a shortcut, with its name shown on hover.
+    // `go` scrolls to a section through the menu's own link (same glide, same address);
+    // `url` opens in a new tab. CV and Résumé are the same PDF. Desktop shows four stars, tablet the
+    // first two, phones none. The small stars further down the page all open the CV, as before.
+    var STARS = [
+      { label: 'CV',      url: './pdfs/resume.pdf' },
+      { label: 'Contact', go: 'contact' },
+      { label: 'Résumé',  url: './pdfs/resume.pdf' },
+      { label: 'Work',    go: 'work' }
+    ];
+    var heroStars = Array.prototype.slice.call(document.querySelectorAll('[data-framer-name="Hero"] [data-framer-name="Plus"]'));
+    document.querySelectorAll('[data-framer-name="Plus"]').forEach(function(star) {
       if (star.dataset.linkedUp) return;
       star.dataset.linkedUp = '1';
+      var heroIdx = heroStars.indexOf(star);
+      var job = STARS[heroIdx < 0 ? 0 : heroIdx % STARS.length];
       star.style.cursor = 'pointer';
       star.style.pointerEvents = 'auto';
-      var url = RESUME_URL;   // every hero star opens the CV
-      // floating "CV" tag (kept outside the star, which spins)
-      star.addEventListener('mouseenter', function() {
+      star.setAttribute('role', 'link');
+      star.setAttribute('tabindex', '0');
+      star.setAttribute('aria-label', job.url ? job.label + ' (PDF, opens in a new tab)' : job.label);
+      // floating name tag (kept outside the star, which spins)
+      function showTip() {
         var tip = document.getElementById('cv-tip');
         if (!tip) {
           tip = document.createElement('div');
           tip.id = 'cv-tip';
-          tip.textContent = 'CV';
           document.body.appendChild(tip);
         }
+        tip.textContent = job.label;
         var r = star.getBoundingClientRect();
-        tip.style.left = (r.right + 8) + 'px';
+        var left = r.right + 8;
+        if (left + tip.offsetWidth > window.innerWidth - 8) left = r.left - 8 - tip.offsetWidth;   // no room on the right
+        tip.style.left = left + 'px';
         tip.style.top = (r.top + r.height / 2 - 10) + 'px';
         tip.classList.add('on');
-      });
-      star.addEventListener('mouseleave', function() {
+      }
+      function hideTip() {
         var tip = document.getElementById('cv-tip');
         if (tip) tip.classList.remove('on');
-      });
-      star.addEventListener('click', function(e) {
+      }
+      function act(e) {
         e.stopPropagation();
-        window.open(url, '_blank');
-      });
+        if (job.url) { window.open(job.url, '_blank'); return; }
+        var menuLink = document.querySelector('a[data-pb-go="' + job.go + '"]');
+        if (menuLink) menuLink.click();
+      }
+      star.addEventListener('mouseenter', showTip);
+      star.addEventListener('mouseleave', hideTip);
+      star.addEventListener('focus', showTip);
+      star.addEventListener('blur', hideTip);
+      star.addEventListener('click', act);
+      star.addEventListener('keydown', function(e) { if (e.key === 'Enter') act(e); });
     });
 
     // 4b4. Drop the leftover "(Premium Services)" section label.
@@ -254,49 +301,54 @@
       if (p.textContent === 'about') p.textContent = 'About';
     });
 
-    // 4b5. Extra project card: Caricature Series.
-    // Framer re-renders the card stack after load (static edits get wiped),
-    // so once its cards are rendered, clone the last one and repoint it.
-    var CARICATURE = {
-      roll: '(07)', title: 'Caricature Series', category: 'Illustration', year: '© 2026',
-      page: './work/caricature-series/',
-      src: './images/caricature-cover.webp',
-      srcset: './images/caricature-cover-800.webp 800w, ./images/caricature-cover.webp 1588w'
-    };
-    var cariSlot = document.querySelector('.cari-card');
-    if (cariSlot) {
-      // keep it at the end of the stack if Framer re-appends one of its own slots
-      var stack = cariSlot.parentElement;
-      if (stack && stack.lastElementChild !== cariSlot) stack.appendChild(cariSlot);
-    } else {
-      var projectLinks = document.querySelectorAll('a[data-framer-name="Project"]');
-      var lastLink = projectLinks[projectLinks.length - 1];
-      var lastSlot = lastLink && lastLink.parentElement;
-      // .ssr-variant only exists in the pre-render markup; wait until Framer has replaced it
-      if (lastSlot && lastSlot.parentElement && !lastLink.querySelector('.ssr-variant')) {
-        var slot = lastSlot.cloneNode(true);
-        slot.classList.add('cari-card');
-        slot.setAttribute('data-framer-name', '7');
+    // 4b5. Extra project cards: Caricature Series and The Elemental Realm.
+    // Framer only knows its own six cards and re-renders the stack after load (static edits get
+    // wiped), so once its cards are rendered, clone the last one for each extra and repoint it.
+    var EXTRA = [
+      { cls: 'cari-card',  name: '7', roll: '(07)', title: 'Caricature Series',   category: 'Illustration', year: '© 2026',
+        page: './work/caricature-series/',   cover: 'caricature-cover',  w: 1588, h: 1024 },
+      { cls: 'realm-card', name: '8', roll: '(08)', title: 'The Elemental Realm', category: 'Concept art',  year: '© 2026',
+        page: './work/the-elemental-realm/', cover: 'concept-art-cover', w: 1588, h: 1059 }
+    ];
+    var srcLink = null;
+    document.querySelectorAll('a[data-framer-name="Project"]').forEach(function(a) {
+      if (!a.closest('.pb-extra')) srcLink = a;          // Framer's own last card
+    });
+    var srcSlot = srcLink && srcLink.parentElement;
+    var stack = srcSlot && srcSlot.parentElement;
+    // .ssr-variant only exists in the pre-render markup; wait until Framer has replaced it
+    if (stack && !srcLink.querySelector('.ssr-variant')) {
+      EXTRA.forEach(function(x) {
+        if (stack.querySelector('.' + x.cls)) return;
+        var slot = srcSlot.cloneNode(true);
+        slot.classList.add('pb-extra', x.cls);
+        slot.setAttribute('data-framer-name', x.name);
         var link = slot.querySelector('a[data-framer-name="Project"]');
-        link.setAttribute('href', CARICATURE.page);
+        link.setAttribute('href', x.page);
         link.removeAttribute('target');
-        [['Roll No', CARICATURE.roll], ['Title', CARICATURE.title],
-         ['Category', CARICATURE.category], ['Year', CARICATURE.year]].forEach(function(pair) {
+        [['Roll No', x.roll], ['Title', x.title], ['Category', x.category], ['Year', x.year]].forEach(function(pair) {
           var p = slot.querySelector('[data-framer-name="' + pair[0] + '"] p');
           if (p) p.textContent = pair[1];
         });
         slot.querySelectorAll('img').forEach(function(img) {
-          img.setAttribute('src', CARICATURE.src);
-          img.setAttribute('srcset', CARICATURE.srcset);
-          img.setAttribute('width', '1588');
-          img.setAttribute('height', '1024');
-          img.setAttribute('alt', 'Caricature Series cover');
+          img.setAttribute('src', './images/' + x.cover + '.webp');
+          img.setAttribute('srcset', './images/' + x.cover + '-800.webp 800w, ./images/' + x.cover + '.webp ' + x.w + 'w');
+          img.setAttribute('width', String(x.w));
+          img.setAttribute('height', String(x.h));
+          img.setAttribute('alt', x.title + ' project cover');
         });
         // drop any mid-hover state copied from the source card
         var inner = slot.querySelector('[data-framer-name="Inner Image"]');
         if (inner) { inner.style.transform = 'none'; inner.style.willChange = ''; }
-        lastSlot.parentElement.appendChild(slot);
+        stack.appendChild(slot);
+      });
+      // keep them at the end, in this order, if Framer re-appends one of its own slots
+      var inPlace = true;
+      for (var xi = 0; xi < EXTRA.length; xi++) {
+        var kid = stack.children[stack.children.length - EXTRA.length + xi];
+        if (!kid || !kid.classList.contains(EXTRA[xi].cls)) inPlace = false;
       }
+      if (!inPlace) EXTRA.forEach(function(x) { var el = stack.querySelector('.' + x.cls); if (el) stack.appendChild(el); });
     }
 
     // 4d. Cards: tidy names and categories, and point each card at its project page
@@ -313,7 +365,14 @@
       if (a.getAttribute('href') !== url) a.setAttribute('href', url);
       if (a.hasAttribute('target')) a.removeAttribute('target');
       var alt = card.title + ' project cover';   // the template's descriptions were still on some covers
-      a.querySelectorAll('img').forEach(function(img) { if (img.getAttribute('alt') !== alt) img.setAttribute('alt', alt); });
+      var src = card.cover ? './images/' + card.cover + '.webp' : null;
+      var srcset = card.cover ? './images/' + card.cover + '-800.webp 800w, ./images/' + card.cover + '.webp ' + card.coverW + 'w' : null;
+      a.querySelectorAll('img').forEach(function(img) {
+        if (img.getAttribute('alt') !== alt) img.setAttribute('alt', alt);
+        // "432px" was the cover's old small size and made the browser pick a file too small for the card
+        if (img.getAttribute('sizes') !== COVER_SIZES) img.setAttribute('sizes', COVER_SIZES);
+        if (src && img.getAttribute('src') !== src) { img.setAttribute('srcset', srcset); img.setAttribute('src', src); }
+      });
     });
 
     // 4e. Copy fixes
@@ -353,6 +412,16 @@
       }
     });
 
+    // 4k. Anchors: the page's smooth-scroll library handles links to #ids on its own, as it already
+    // does for #about. Give Work and Contact the same footing. Also name the footer's wordmark link.
+    var workSec = document.querySelector('[data-framer-name="Portfolio"]');
+    if (workSec && !workSec.id) workSec.id = 'work';
+    var foots = document.querySelectorAll('.framer-N63WP');
+    if (foots.length === 1 && !foots[0].id) foots[0].id = 'contact';
+    document.querySelectorAll('.framer-N63WP a[href="./"]').forEach(function(a) {
+      if (!a.textContent.trim() && !a.getAttribute('aria-label')) a.setAttribute('aria-label', 'Preksha Baid, home');
+    });
+
     // 4j. Search engines: Framer re-adds a canonical link that points at its own framer.app address.
     // Point it (and og:url, if present) at wherever this page is actually served from.
     var here = location.origin + location.pathname;
@@ -378,7 +447,111 @@
       h.textContent = 'Projects';
       sidebar.insertBefore(h, sidebar.firstChild);
     }
+
+    // 4l. Categories under "PROJECTS": which cards show, their numbers, and the list itself
+    var counts = { all: 0 }, shown = 0;
+    document.querySelectorAll('a[data-framer-name="Project"]').forEach(function(a) {
+      var card = cardFor(a), cardSlot = a.parentElement;
+      if (!card || !cardSlot) return;
+      counts.all++;
+      counts[card.group] = (counts[card.group] || 0) + 1;
+      if (activeGroup !== 'all' && card.group !== activeGroup) {
+        if (!cardSlot.hasAttribute('data-pb-off')) cardSlot.setAttribute('data-pb-off', '');
+        return;
+      }
+      if (cardSlot.hasAttribute('data-pb-off')) cardSlot.removeAttribute('data-pb-off');
+      // desktop: the cards pin under one another, the first three each a step lower (see the pb-site styles)
+      var pin = (shown < 2 ? 50 + 40 * shown : 130) + 'px';
+      if (cardSlot.style.getPropertyValue('--pb-top') !== pin) cardSlot.style.setProperty('--pb-top', pin);
+      shown++;
+      var roll = '(' + (shown < 10 ? '0' : '') + shown + ')';   // numbered as shown: (01), (02) ...
+      a.querySelectorAll('[data-framer-name="Roll No"] p').forEach(function(p) {
+        if (p.textContent !== roll) p.textContent = roll;
+      });
+    });
+    if (document.documentElement.getAttribute('data-pb-group') !== activeGroup) {
+      document.documentElement.setAttribute('data-pb-group', activeGroup);
+    }
+    var label = sidebar && sidebar.querySelector('.proj-label');
+    if (label && counts.all) {
+      var groupList = sidebar.querySelector('.pb-groups');
+      if (!groupList) {
+        groupList = document.createElement('div');
+        groupList.className = 'pb-groups';
+        groupList.setAttribute('role', 'group');
+        groupList.setAttribute('aria-label', 'Show projects by category');
+        GROUPS.forEach(function(g) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.setAttribute('data-pb-group', g[0]);
+          var name = document.createElement('span'); name.className = 'pb-g-name'; name.textContent = g[1];
+          var n = document.createElement('span'); n.className = 'pb-g-n';
+          b.appendChild(name); b.appendChild(n);
+          groupList.appendChild(b);
+        });
+        sidebar.insertBefore(groupList, label.nextSibling);
+      }
+      groupList.querySelectorAll('button[data-pb-group]').forEach(function(b) {
+        var g = b.getAttribute('data-pb-group');
+        var on = g === activeGroup ? 'true' : 'false';
+        if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on);
+        var n = String(counts[g] || 0);
+        if (b.lastChild.textContent !== n) b.lastChild.textContent = n;
+        var say = b.firstChild.textContent + ', ' + n + (n === '1' ? ' project' : ' projects');
+        if (b.getAttribute('aria-label') !== say) b.setAttribute('aria-label', say);
+      });
+    }
   }
+
+  /* ─── 4x. CATEGORIES UNDER "PROJECTS" ─────────────────────── */
+  // [id, name shown]. A card's id is its `group` in CARDS. The list is drawn in step 4l.
+  var GROUPS = [['all', 'All'], ['uiux', 'UI/UX'], ['graphic', 'Graphic'], ['other', 'Other projects']];
+  var activeGroup = 'all';
+  document.addEventListener('click', function(e) {
+    var b = e.target && e.target.closest ? e.target.closest('button[data-pb-group]') : null;
+    if (!b) return;
+    var g = b.getAttribute('data-pb-group');
+    if (g === activeGroup) return;
+    var first = document.querySelector('[data-framer-name="Portfolio"] > [data-framer-name="Bottom"]');
+    var partWayDown = !!first && first.getBoundingClientRect().top < -1;
+    activeGroup = g;
+    enforce();
+    // The list just got shorter or longer. If the visitor was part-way down it, start at its first card.
+    if (partWayDown) holdAt(first);
+  });
+  // Jump to `el` and stay there. The page's smooth-scroll library (Lenis) may still be gliding from the
+  // last wheel scroll: it ignores a jump made meanwhile and would carry the page back. So hold the
+  // position each frame until the glide has ended (Lenis marks <html> with "lenis-scrolling" while it
+  // runs), keeping further wheel input away from it, then move once more so it reads the new position.
+  var holdRun = 0;
+  function holdAt(el) {
+    var id = ++holdRun, t0 = Date.now(), calm = 0;
+    var EV = ['touchstart', 'keydown', 'pointerdown'];
+    function block(e) { e.preventDefault(); e.stopImmediatePropagation(); }
+    function takeOver(e) {
+      if (e.type === 'pointerdown' && e.target && e.target.closest && e.target.closest('.pb-groups')) return;   // choosing another category
+      holdRun++;
+    }
+    function done() {
+      window.removeEventListener('wheel', block, true);
+      EV.forEach(function(ev) { window.removeEventListener(ev, takeOver); });
+    }
+    function jump() { el.scrollIntoView({ behavior: 'auto', block: 'start' }); }
+    window.addEventListener('wheel', block, { capture: true, passive: false });
+    EV.forEach(function(ev) { window.addEventListener(ev, takeOver, { passive: true }); });
+    (function hold() {
+      if (id !== holdRun) { done(); return; }
+      if (Math.abs(el.getBoundingClientRect().top) > 1) { jump(); calm = 0; } else calm++;
+      var gliding = document.documentElement.classList.contains('lenis-scrolling');
+      if (Date.now() - t0 < 3000 && (calm < 3 || gliding)) { requestAnimationFrame(hold); return; }
+      window.scrollBy(0, -1);
+      requestAnimationFrame(function() {
+        if (id === holdRun) jump();
+        requestAnimationFrame(done);
+      });
+    })();
+  }
+
   var observer = new MutationObserver(enforce);
 
   function startObserver() {
@@ -401,17 +574,17 @@
 
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width">	<title>preksha</title>
-    <meta name="description" content="Preksha Baid is a communication and UI/UX designer and DesignUp’25 award winner. Brand, UI/UX, illustration and photography projects.">    <link href="https://framerusercontent.com/images/f0EhgXWunWZsCvCzDGy44b0jj6Y.png" rel="icon" media="(prefers-color-scheme: light)">
+    <meta name="description" content="Preksha Baid is a communication and UI/UX designer. Portfolio of brand, UI/UX, illustration and photography projects.">    <link href="https://framerusercontent.com/images/f0EhgXWunWZsCvCzDGy44b0jj6Y.png" rel="icon" media="(prefers-color-scheme: light)">
     <link href="https://framerusercontent.com/images/4J6CXGUmoEtVlMcjzkR0rQZdo.png" rel="icon" media="(prefers-color-scheme: dark)">
     <!-- Open Graph -->
     <meta property="og:type" content="website">
     <meta property="og:title" content="preksha">
-    <meta property="og:description" content="Preksha Baid is a communication and UI/UX designer and DesignUp’25 award winner. Brand, UI/UX, illustration and photography projects.">
+    <meta property="og:description" content="Preksha Baid is a communication and UI/UX designer. Portfolio of brand, UI/UX, illustration and photography projects.">
     <meta property="og:image" content="https://framerusercontent.com/assets/Rf8zWc2T6zVsrABCdIoWtdai428.png">
     <!-- X -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="preksha">
-    <meta name="twitter:description" content="Preksha Baid is a communication and UI/UX designer and DesignUp’25 award winner. Brand, UI/UX, illustration and photography projects.">
+    <meta name="twitter:description" content="Preksha Baid is a communication and UI/UX designer. Portfolio of brand, UI/UX, illustration and photography projects.">
     <meta name="twitter:image" content="https://framerusercontent.com/assets/Rf8zWc2T6zVsrABCdIoWtdai428.png">	
 	<!-- Start of headStart -->
     
@@ -491,13 +664,19 @@
 .pb-nav .pb-btn:hover{background:#e6e6e6}
 .pb-nav nav a:not(.pb-btn){padding:8px 0}
 @media (max-width:480px){.pb-nav{font-size:15px}.pb-nav nav{gap:12px}.pb-nav .pb-btn{min-height:36px;padding:0 14px}.pb-nav .pb-opt{display:none}}
+@media (max-width:389.98px){.pb-nav{font-size:14px;gap:10px 12px}.pb-nav nav{gap:10px}.pb-nav .pb-btn{padding:0 12px}}
 @media (max-width:359.98px){.pb-nav .pb-opt2{display:none}}
 
-/* project cards: the cover fills the card instead of sitting small inside a blurred copy of itself */
+/* project cards: the cover fills the card instead of sitting small inside a blurred copy of itself.
+   The card takes the covers' own 3:2 shape, so nothing is cropped from them. */
 [data-framer-name="Middle"] [data-framer-name="BG Image"]{display:none!important}
-[data-framer-name="Middle"] [data-framer-name="Top"]{background-color:#f2f2f2!important}
+[data-framer-name="Middle"] [data-framer-name="Top"]{background-color:#f2f2f2!important;height:auto!important;aspect-ratio:3/2!important}
 [data-framer-name="Middle"] [data-framer-name="Content"]{position:absolute!important;inset:0!important;width:auto!important;height:auto!important;max-width:none!important}
 [data-framer-name="Middle"] [data-framer-name="Inner Image"]{width:100%!important;height:100%!important;flex:1 1 auto!important;border-radius:0!important}
+@media (min-width:1200px){
+  /* desktop: the cards pin under one another; on a short laptop screen keep the pinned card and its label in view */
+  [data-framer-name="Middle"] [data-framer-name="Top"]{max-height:calc(100vh - 200px)!important}
+}
 
 /* project cards: name, category and year at a readable size */
 [data-framer-name="Middle"] [data-framer-name="Bottom"]{height:auto!important;overflow:visible!important;padding-right:0!important;align-items:flex-start!important}
@@ -508,12 +687,35 @@
 [data-framer-name="Middle"] [data-framer-name="Roll No"] p,
 [data-framer-name="Middle"] [data-framer-name="Year"] p{font-size:13px!important;line-height:26px!important;white-space:nowrap!important}
 
+/* categories under "PROJECTS": a card that is not in the chosen category is taken out of the list */
+[data-framer-name="Middle"]>[data-pb-off]{display:none!important}
+.pb-groups{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:8px 0 0;position:relative;z-index:10}
+.pb-groups button{-webkit-appearance:none;appearance:none;background:none;border:0;border-radius:2px;margin:0;padding:6px 0;display:inline-flex;align-items:baseline;gap:7px;font:500 18px/24px "BDO Grotesk Variable","BDO Grotesk",Inter,sans-serif;letter-spacing:-.01em;color:rgba(0,0,0,.55);cursor:pointer;white-space:nowrap;transition:color .2s ease;-webkit-tap-highlight-color:transparent}
+.pb-groups button[aria-pressed="true"]{color:#000}
+.pb-groups button[aria-pressed="true"] .pb-g-name{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:5px}
+.pb-groups button:focus-visible{outline:2px solid #000;outline-offset:3px}
+.pb-g-n{font-size:12px;line-height:1;font-variant-numeric:tabular-nums}
+@media (hover:hover){.pb-groups button:hover{color:#000}}
+@media (min-width:1200px){
+  /* a shorter list still pins the way the full one does: first card highest, the next two a step lower each */
+  html[data-pb-group]:not([data-pb-group="all"]) [data-framer-name="Middle"]>div{top:var(--pb-top,130px)!important}
+}
+@media (max-width:1199.98px){
+  /* stacked layout: the list runs in a row under the heading */
+  [data-framer-name="Portfolio"] [data-framer-name="Bottom"]>[data-framer-name="Left"]{width:100%!important;max-width:none!important}
+  .pb-groups{flex-direction:row;flex-wrap:wrap;gap:0 24px;margin-top:0}
+  .pb-groups button{padding:10px 0}
+}
+@media (max-width:599.98px){
+  .pb-groups{gap:0 18px}
+  .pb-groups button{font-size:16px}
+  .pb-g-n{display:none}
+}
+
 /* About: the bullet-point bio is hidden; the same bio is the paragraph in the dark section */
 [data-framer-name="About"] [data-framer-name="Right"]>[data-framer-name="1"]{display:none!important}
 
 @media (max-width:1199.98px){
-  /* tablet and phone: covers keep the proportion they were composed for */
-  [data-framer-name="Middle"] [data-framer-name="Top"]{height:auto!important;aspect-ratio:432/256!important}
   /* an empty column that balances the desktop layout; stacked, it was a 514px blank block.
      Keep only the room the next section's slanted edge needs (it rises 220px + 6.14vw into this one). */
   [data-framer-name="Portfolio"] [data-framer-name="Bottom"]>[data-framer-name="Right"]{height:calc(6.14vw + 90px)!important;min-height:0!important;padding:0!important}
@@ -523,11 +725,25 @@
 @media (max-width:809.98px){
   [data-framer-name="Portfolio"] [data-framer-name="Bottom"]>[data-framer-name="Right"]{height:calc(6.14vw + 140px)!important}
   [data-framer-name="About"] [data-framer-name="Bottom"]>[data-framer-name="Left"]{display:none!important}
+}
+@media (max-width:599.98px){
+  /* phones: number and name together on the left, year on the right */
   [data-framer-name="Middle"] [data-framer-name="Bottom"]{justify-content:flex-start!important;gap:10px!important}
   [data-framer-name="Middle"] [data-framer-name="Text+Year"]{width:auto!important;flex:1 1 auto!important;min-width:0!important}
   [data-framer-name="Middle"] [data-framer-name="Title"] p{font-size:18px!important;line-height:22px!important}
   [data-framer-name="Middle"] [data-framer-name="Roll No"] p,
   [data-framer-name="Middle"] [data-framer-name="Year"] p{line-height:22px!important}
+
+  /* phones, first screen: the big name was pinned a fixed distance above the bottom while the role lines
+     sat at mid-height, so on most phone screens the name printed over the roles (they only cleared each
+     other on screens about 800px tall or more). Tie both to the screen height: the name's centre at 52%,
+     the role lines directly above it. On a 390x844 screen this is exactly where they were. */
+  [data-framer-name="Hero"] [data-framer-name="Place Your Logo Here"]{top:calc(192px - 48vh - (100vw - 48px) * 0.5336)!important}
+  [data-framer-name="Hero"]>[data-framer-name="Top"]{position:absolute!important;top:calc(52% - 95px)!important;left:24px!important;width:auto!important}
+}
+@media (max-width:359.98px){
+  /* the long email address no longer breaks in the middle on the narrowest phones */
+  .framer-N63WP [data-framer-name="Content"] p,.framer-N63WP [data-framer-name="Content"] a{font-size:15px!important}
 }
 </style>
 </head>
@@ -555,11 +771,33 @@
     for (var i = 0; i < list.length; i++) if (list[i].getBoundingClientRect().height > 0) return list[i];
     return null;
   }
+  var run = 0;
   function go(key, smooth) {
     var t = target(key);
     if (!t) return false;
     var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    t.scrollIntoView({ behavior: smooth && !calm ? 'smooth' : 'auto', block: 'start' });
+    var opts = { behavior: smooth && !calm ? 'smooth' : 'auto', block: 'start' };
+    t.scrollIntoView(opts);
+    // The page's smooth-scroll library may still be gliding from the visitor's last wheel scroll and
+    // pull the page back. Ask again until the page has arrived, unless the visitor takes over.
+    var id = ++run, tries = 0, lastY = window.scrollY, since = Date.now();
+    function takeOver(e) { if (e.type !== 'wheel' || Date.now() - since > 700) run++; }   // early wheel events are the old glide
+    setTimeout(function() {
+      ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function(ev) { window.addEventListener(ev, takeOver, { passive: true }); });
+    }, 0);
+    (function watch() {
+      setTimeout(function() {
+        var top = t.getBoundingClientRect().top;
+        var atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+        if (id !== run || ++tries > 12 || Math.abs(top) <= 40 || (atEnd && top > 0)) {
+          ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function(ev) { window.removeEventListener(ev, takeOver); });
+          return;
+        }
+        if (Math.abs(window.scrollY - lastY) < 2) t.scrollIntoView(opts);   // not moving: it was pulled back
+        lastY = window.scrollY;
+        watch();
+      }, 250);
+    })();
     return true;
   }
   document.addEventListener('click', function(e) {
@@ -568,10 +806,12 @@
     var key = a.getAttribute('data-pb-go');
     if (!go(key, true)) return;
     e.preventDefault();
-    try { history.replaceState(null, '', '#' + key); } catch (err) {}
+    try { history.replaceState(history.state, '', '#' + key); } catch (err) {}   // keep the page's saved state
   });
+  // Arriving from a project page. Not on reload or Back: there the browser restores the visitor's own position.
   var hash = (location.hash || '').slice(1);
-  if (SEL[hash]) {
+  var entry = window.performance && performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+  if (SEL[hash] && (!entry || entry.type === 'navigate')) {
     var touched = false;
     ['wheel', 'touchstart', 'keydown'].forEach(function(ev) { window.addEventListener(ev, function() { touched = true; }, { passive: true, once: true }); });
     window.addEventListener('load', function() {

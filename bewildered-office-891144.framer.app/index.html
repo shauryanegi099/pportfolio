@@ -77,7 +77,11 @@
     '[data-framer-name="Middle"]>div{background-color:#fff}' +   /* stacked cards: hide the titles of cards underneath */
     '.flow-text{display:block!important}' +
     '.flow-text>span{display:inline!important;overflow:visible!important}' +
-    '.flow-text>span>span{display:inline!important;transform:none!important;white-space:normal!important;clip-path:none!important}';
+    '.flow-text>span>span{display:inline!important;transform:none!important;white-space:normal!important;clip-path:none!important}' +
+    '.flow-even{text-wrap:balance}' +
+    // desktop: the first half of the sentence is 20.6 times the type size wide, so size the type
+    // to the column (70px at most) and the sentence always sits in two full rows
+    '@media (min-width:1200px){.flow-even,.flow-even span{font-size:min(70px,calc((min(100vw,1488px) - 48px)/20.9))!important;line-height:1!important;letter-spacing:-.03em!important}}';
   document.head.appendChild(style);
 
   /* ─── 3. PROJECT CARDS → PROJECT PAGES ───────────────────── */
@@ -94,6 +98,19 @@
     { key: 'caricature',         title: 'Caricature Series',   category: 'Illustration', group: 'graphic', slug: 'caricature-series',   cover: 'caricature-cover',  coverW: 1588 },
     { key: 'elemental realm',    title: 'The Elemental Realm', category: 'Concept art',  group: 'other',   slug: 'the-elemental-realm', cover: 'concept-art-cover', coverW: 1588 }
   ];
+  // The apps in the strip under the About portrait. `img` is a tile in ./images/tools/;
+  // the Adobe ones are drawn as their two-letter tiles in the page's own type.
+  var TOOLS = [
+    { name: 'Adobe Photoshop',    mark: 'Ps', bg: '#001E36', fg: '#31A8FF' },
+    { name: 'Adobe Illustrator',  mark: 'Ai', bg: '#330000', fg: '#FF9A00' },
+    { name: 'Adobe Premiere Pro', mark: 'Pr', bg: '#00005B', fg: '#9999FF' },
+    { name: 'Figma',              img: 'figma' },
+    { name: 'TouchDesigner',      img: 'touchdesigner' },
+    { name: 'Godot',              img: 'godot' },
+    { name: 'Claude',             img: 'claude' },
+    { name: 'Adobe XD',           mark: 'Xd', bg: '#470137', fg: '#FF61F6' }
+  ];
+  var TOOL_SETS = 6;   // enough copies to fill a very wide screen plus one set of travel
   // `group` is the card's entry in the list under "PROJECTS" (GROUPS, below).
   // `cover` is a local picture in ./images/ (<name>.webp and <name>-800.webp); cards without one keep Framer's.
   // A cover fills its card: up to 800px wide on desktop, the screen width less the margins below that.
@@ -173,27 +190,27 @@
     var badge = document.getElementById('__framer-badge-container');
     if (badge) badge.setAttribute('style', 'display:none!important');
 
-    // 4b2. Hero stars: each one is a shortcut, with its name shown on hover.
-    // `go` scrolls to a section through the menu's own link (same glide, same address);
-    // `url` opens in a new tab. CV and Résumé are the same PDF. Desktop shows four stars, tablet the
-    // first two, phones none. The small stars further down the page all open the CV, as before.
+    // 4b2. Hero stars: each one is a shortcut, with its name shown on hover. Every one opens in a
+    // new tab. Desktop shows four stars, tablet the first two, phones none. The small stars further
+    // down the page all open the CV, as before.
+    var CV_STAR = { label: 'CV', url: './pdfs/resume.pdf', pdf: true };
     var STARS = [
-      { label: 'CV',      url: './pdfs/resume.pdf' },
-      { label: 'Contact', go: 'contact' },
-      { label: 'Résumé',  url: './pdfs/resume.pdf' },
-      { label: 'Work',    go: 'work' }
+      { label: 'Behance',   url: 'https://www.behance.net/prekshabaid3' },
+      { label: 'LinkedIn',  url: 'https://www.linkedin.com/in/preksha-baid-11a855331' },
+      CV_STAR,
+      { label: 'Instagram', url: 'https://www.instagram.com/_preksha._.baid_/' }
     ];
     var heroStars = Array.prototype.slice.call(document.querySelectorAll('[data-framer-name="Hero"] [data-framer-name="Plus"]'));
     document.querySelectorAll('[data-framer-name="Plus"]').forEach(function(star) {
       if (star.dataset.linkedUp) return;
       star.dataset.linkedUp = '1';
       var heroIdx = heroStars.indexOf(star);
-      var job = STARS[heroIdx < 0 ? 0 : heroIdx % STARS.length];
+      var job = heroIdx < 0 ? CV_STAR : STARS[heroIdx % STARS.length];
       star.style.cursor = 'pointer';
       star.style.pointerEvents = 'auto';
       star.setAttribute('role', 'link');
       star.setAttribute('tabindex', '0');
-      star.setAttribute('aria-label', job.url ? job.label + ' (PDF, opens in a new tab)' : job.label);
+      star.setAttribute('aria-label', job.label + (job.pdf ? ' (PDF, opens in a new tab)' : ' (opens in a new tab)'));
       // floating name tag (kept outside the star, which spins)
       function showTip() {
         var tip = document.getElementById('cv-tip');
@@ -216,9 +233,7 @@
       }
       function act(e) {
         e.stopPropagation();
-        if (job.url) { window.open(job.url, '_blank'); return; }
-        var menuLink = document.querySelector('a[data-pb-go="' + job.go + '"]');
-        if (menuLink) menuLink.click();
+        window.open(job.url, '_blank', 'noopener');
       }
       star.addEventListener('mouseenter', showTip);
       star.addEventListener('mouseleave', hideTip);
@@ -295,6 +310,55 @@
         d.classList.add('flow-text');
       }
     });
+
+    // 4b9. The large "I dive into ideas…" sentence: Framer works out its line breaks at a lighter
+    // weight than it draws with, so a line can be too long for the box and drop its last word
+    // ("many") onto a row of its own. Let it flow as one paragraph too: two full rows on desktop
+    // (see .flow-even), rows of even length on tablet and phone so no word is left alone.
+    document.querySelectorAll('div[aria-hidden="true"] + div:not(.flow-text)').forEach(function(d) {
+      if (d.firstElementChild && d.firstElementChild.tagName === 'SPAN' &&
+          d.textContent.indexOf('I dive into ideas') === 0) d.classList.add('flow-text', 'flow-even');
+    });
+
+    // 4m. About: a strip of the apps she works in, drifting sideways under the portrait.
+    // The first set is the real list; the copies after it only keep the loop seamless.
+    var aboutSec = document.querySelector('section[data-framer-name="About"]');
+    if (aboutSec && !aboutSec.querySelector('.pb-tools')) {
+      var strip = document.createElement('div');
+      strip.className = 'pb-tools';
+      var track = document.createElement('div');
+      track.className = 'pb-tools-track';
+      track.style.setProperty('--pb-sets', String(TOOL_SETS));
+      for (var ts = 0; ts < TOOL_SETS; ts++) {
+        var ul = document.createElement('ul');
+        if (ts === 0) ul.setAttribute('aria-label', 'Tools I work with');
+        else ul.setAttribute('aria-hidden', 'true');
+        TOOLS.forEach(function(tool) {
+          var li = document.createElement('li');
+          li.title = tool.name;
+          if (tool.img) {
+            var ic = document.createElement('img');
+            ic.src = './images/tools/' + tool.img + '.svg';
+            ic.alt = tool.name; ic.width = 64; ic.height = 64; ic.decoding = 'async';
+            li.appendChild(ic);
+          } else {
+            var tile = document.createElement('span');
+            tile.className = 'pb-tile';
+            tile.style.background = tool.bg; tile.style.color = tool.fg;
+            tile.setAttribute('role', 'img'); tile.setAttribute('aria-label', tool.name);
+            tile.textContent = tool.mark;
+            li.appendChild(tile);
+          }
+          ul.appendChild(li);
+        });
+        track.appendChild(ul);
+      }
+      var view = document.createElement('div');
+      view.className = 'pb-tools-view';
+      view.appendChild(track);
+      strip.appendChild(view);
+      aboutSec.appendChild(strip);
+    }
 
     // 4b7. Capitalise the "about" section heading
     document.querySelectorAll('[data-framer-name="Heading"] p').forEach(function(p) {
@@ -667,12 +731,13 @@
 @media (max-width:389.98px){.pb-nav{font-size:14px;gap:10px 12px}.pb-nav nav{gap:10px}.pb-nav .pb-btn{padding:0 12px}}
 @media (max-width:359.98px){.pb-nav .pb-opt2{display:none}}
 
-/* project cards: the cover fills the card instead of sitting small inside a blurred copy of itself.
-   The card takes the covers' own 3:2 shape, so nothing is cropped from them. */
-[data-framer-name="Middle"] [data-framer-name="BG Image"]{display:none!important}
-[data-framer-name="Middle"] [data-framer-name="Top"]{background-color:#f2f2f2!important;height:auto!important;aspect-ratio:3/2!important}
-[data-framer-name="Middle"] [data-framer-name="Content"]{position:absolute!important;inset:0!important;width:auto!important;height:auto!important;max-width:none!important}
-[data-framer-name="Middle"] [data-framer-name="Inner Image"]{width:100%!important;height:100%!important;flex:1 1 auto!important;border-radius:0!important}
+/* project cards: Framer's own cover, a small sharp picture on a blurred, darkened copy of itself */
+@media (max-width:809.98px){
+  /* phones: Framer's small picture is a fixed 432px, wider than the card, so its sides were cut off.
+     Fit it inside the card with a margin, keeping its shape. */
+  [data-framer-name="Middle"] [data-framer-name="Content"]{width:100%!important;max-width:100%!important}
+  [data-framer-name="Middle"] [data-framer-name="Inner Image"]{width:min(432px,calc(100vw - 96px))!important;height:auto!important;aspect-ratio:432/256!important;flex:none!important}
+}
 @media (min-width:1200px){
   /* desktop: the cards pin under one another; on a short laptop screen keep the pinned card and its label in view */
   [data-framer-name="Middle"] [data-framer-name="Top"]{max-height:calc(100vh - 200px)!important}
@@ -682,13 +747,39 @@
 [data-framer-name="Middle"] [data-framer-name="Bottom"]{height:auto!important;overflow:visible!important;padding-right:0!important;align-items:flex-start!important}
 [data-framer-name="Middle"] [data-framer-name="Text+Year"]{width:50%!important;height:auto!important;overflow:visible!important;justify-content:space-between!important;gap:16px!important}
 [data-framer-name="Middle"] [data-framer-name="Title+Category"]{width:auto!important;height:auto!important;overflow:visible!important;gap:2px!important}
-[data-framer-name="Middle"] [data-framer-name="Title"] p{font-size:22px!important;line-height:26px!important;letter-spacing:-.02em!important;white-space:nowrap!important}
-[data-framer-name="Middle"] [data-framer-name="Category"] p{font-size:14px!important;line-height:18px!important;white-space:nowrap!important}
+[data-framer-name="Middle"] [data-framer-name="Title"] p{font-size:17px!important;line-height:22px!important;letter-spacing:-.02em!important;white-space:nowrap!important}
+[data-framer-name="Middle"] [data-framer-name="Category"] p{font-size:12px!important;line-height:16px!important;white-space:nowrap!important}
 [data-framer-name="Middle"] [data-framer-name="Roll No"] p,
-[data-framer-name="Middle"] [data-framer-name="Year"] p{font-size:13px!important;line-height:26px!important;white-space:nowrap!important}
+[data-framer-name="Middle"] [data-framer-name="Year"] p{font-size:12px!important;line-height:22px!important;white-space:nowrap!important}
 
 /* categories under "PROJECTS": a card that is not in the chosen category is taken out of the list */
 [data-framer-name="Middle"]>[data-pb-off]{display:none!important}
+/* About: the moving strip of app tiles under the portrait */
+/* the band is solid white and sits above the portrait: on desktop the portrait drifts down as the page
+   scrolls and used to be cut off by the end of this section; now it slides under the band instead */
+.pb-tools{padding:56px 0 40px;width:100%;max-width:100%;min-width:0;flex:none;align-self:stretch;position:relative;z-index:2;background:#fff}
+.pb-tools-view{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent);mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent)}
+.pb-tools-track{display:flex;width:max-content;animation:pb-tools 34s linear infinite;will-change:transform}
+.pb-tools ul{display:flex;flex:none;gap:22px;margin:0;padding:0 22px 0 0;list-style:none}
+.pb-tools li{flex:none;display:block}
+.pb-tools img,.pb-tile{display:block;width:64px;height:64px;border-radius:14px}
+.pb-tile{display:flex;align-items:center;justify-content:center;font:700 29px/1 "BDO Grotesk Variable","BDO Grotesk",Inter,"Helvetica Neue",Arial,sans-serif;letter-spacing:-.03em;-webkit-user-select:none;user-select:none}
+@keyframes pb-tools{to{transform:translateX(calc(-100% / var(--pb-sets,6)))}}
+@media (hover:hover){.pb-tools:hover .pb-tools-track{animation-play-state:paused}}
+@media (max-width:809.98px){
+  .pb-tools{padding:40px 0 32px}
+  .pb-tools-track{animation-duration:26s}
+  .pb-tools ul{gap:14px;padding-right:14px}
+  .pb-tools img,.pb-tile{width:48px;height:48px;border-radius:11px}
+  .pb-tile{font-size:22px}
+}
+@media (prefers-reduced-motion:reduce){
+  /* no drift: one set, laid out as a still row */
+  .pb-tools-view{-webkit-mask-image:none;mask-image:none}
+  .pb-tools-track{animation:none;width:auto;justify-content:center}
+  .pb-tools ul{flex-wrap:wrap;justify-content:center;padding:0}
+  .pb-tools ul[aria-hidden]{display:none}
+}
 /* About portrait, mirrored left to right */
 img[src*="EXzm27CufdNUNsUdZdArM8uU7c"]{transform:scaleX(-1)!important}
 .pb-groups{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:8px 0 0;position:relative;z-index:10}
@@ -714,9 +805,6 @@ img[src*="EXzm27CufdNUNsUdZdArM8uU7c"]{transform:scaleX(-1)!important}
   .pb-g-n{display:none}
 }
 
-/* About: the bullet-point bio is hidden; the same bio is the paragraph in the dark section */
-[data-framer-name="About"] [data-framer-name="Right"]>[data-framer-name="1"]{display:none!important}
-
 @media (max-width:1199.98px){
   /* an empty column that balances the desktop layout; stacked, it was a 514px blank block.
      Keep only the room the next section's slanted edge needs (it rises 220px + 6.14vw into this one). */
@@ -732,7 +820,7 @@ img[src*="EXzm27CufdNUNsUdZdArM8uU7c"]{transform:scaleX(-1)!important}
   /* phones: number and name together on the left, year on the right */
   [data-framer-name="Middle"] [data-framer-name="Bottom"]{justify-content:flex-start!important;gap:10px!important}
   [data-framer-name="Middle"] [data-framer-name="Text+Year"]{width:auto!important;flex:1 1 auto!important;min-width:0!important}
-  [data-framer-name="Middle"] [data-framer-name="Title"] p{font-size:18px!important;line-height:22px!important}
+  [data-framer-name="Middle"] [data-framer-name="Title"] p{font-size:16px!important;line-height:20px!important}
   [data-framer-name="Middle"] [data-framer-name="Roll No"] p,
   [data-framer-name="Middle"] [data-framer-name="Year"] p{line-height:22px!important}
 
